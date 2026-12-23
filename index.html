@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Listen</title>
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <h1>Listen</h1>
+      <button id="userBtn" class="user-pill" title="Namen ändern">
+        <span id="userBadge" class="badge">?</span>
+        <span id="userNameLabel">Name</span>
+      </button>
+    </header>
+
+    <div class="list-bar">
+      <div id="listTabs" class="list-tabs"></div>
+      <button id="addListBtn" class="icon-btn" title="Neue Liste">+</button>
+    </div>
+
+    <div class="filter-bar">
+      <select id="filterSelect" aria-label="Filtern nach Person">
+        <option value="all">Alle Einträge</option>
+      </select>
+      <span id="syncStatus" class="sync-status">Verbunden</span>
+    </div>
+
+    <form id="addItemForm" class="add-form">
+      <input
+        type="text"
+        id="itemInput"
+        placeholder="Eintrag hinzufügen..."
+        autocomplete="off"
+        required
+      />
+      <button type="submit" class="add-btn">＋</button>
+    </form>
+
+    <main class="content">
+      <ul id="activeItems" class="item-list"></ul>
+
+      <section id="doneSection" class="done-section hidden">
+        <div class="done-header">
+          <button id="toggleDoneBtn" class="toggle-done">
+            <span id="doneChevron">▾</span> Erledigt (letzte 48 Std.) · <span id="doneCount">0</span>
+          </button>
+        </div>
+        <ul id="doneItems" class="item-list done-list"></ul>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal für Usernamen -->
+  <div id="userModal" class="modal hidden">
+    <div class="modal-card">
+      <h2>Wie heißt du?</h2>
+      <p>Damit man sieht, wer etwas eingetragen oder abgehakt hat.</p>
+      <form id="userForm">
+        <input type="text" id="userNameInput" placeholder="z. B. Thorsten" maxlength="20" required />
+        <button type="submit" class="primary-btn">Speichern</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal für neue Liste -->
+  <div id="listModal" class="modal hidden">
+    <div class="modal-card">
+      <h2>Neue Liste</h2>
+      <form id="newListForm">
+        <input type="text" id="newListInput" placeholder="z. B. Drogerie, Baumarkt..." maxlength="24" required />
+        <div class="modal-actions">
+          <button type="button" id="cancelListBtn" class="secondary-btn">Abbrechen</button>
+          <button type="submit" class="primary-btn">Erstellen</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
