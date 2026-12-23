@@ -1,11 +1,17 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const SUPABASE_URL = 'https://dzntzkscfvoftwvdnoau.supabase.co';
-const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImR6bnR6a3NjZnZvZnR3dmRub2F1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc3NjE0NzksImV4cCI6MjExMzMzNzQ3OX0.ZETgylbg8vUNwjf_MEfRJrRgrCQ6YJz_TP1aTjUnPaE';
+const SUPABASE_KEY = 'sb_publishable_Gjrz3XCmveBp6A8t_uj9kQ_37QgYP73';
 const FORTY_EIGHT_HOURS_MS = 48 * 60 * 60 * 1000;
 
-// Wichtig: Bei den neuen sb_publishable_... Keys darf kein ungültiger Bearer-Header
-// über alte Auth-Schemata gesendet werden. Daher explizit nur apikey setzen.
+// Custom fetch stellt sicher, dass der apikey-Header bei JEDEM Request
+// (auch bei DELETE/GET/POST) garantiert gesetzt ist und kein alter Header stört.
+const customFetch = (input, init = {}) => {
+  const headers = new Headers(init.headers || {});
+  headers.set('apikey', SUPABASE_KEY);
+  return fetch(input, { ...init, headers });
+};
+
 const db = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: {
     persistSession: false,
@@ -13,9 +19,7 @@ const db = createClient(SUPABASE_URL, SUPABASE_KEY, {
     detectSessionInUrl: false,
   },
   global: {
-    headers: {
-      apikey: SUPABASE_KEY,
-    },
+    fetch: customFetch,
   },
 });
 
