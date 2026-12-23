@@ -172,6 +172,12 @@ body {
   border-color: var(--accent);
 }
 
+.add-form input:disabled,
+.add-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .add-btn {
   width: 48px;
   border-radius: var(--radius);
@@ -181,6 +187,17 @@ body {
   font-size: 1.4rem;
   font-weight: 700;
   cursor: pointer;
+}
+
+.empty-hint {
+  font-size: 0.9rem;
+  color: var(--muted);
+  text-align: center;
+  padding: 18px 12px;
+  background: var(--surface);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  margin-bottom: 14px;
 }
 
 .item-list {

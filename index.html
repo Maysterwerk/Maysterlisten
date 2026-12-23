@@ -7,7 +7,6 @@
   <meta name="theme-color" content="#0f172a" />
   <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="style.css" />
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
   <div class="app">
@@ -28,7 +27,7 @@
       <select id="filterSelect" aria-label="Filtern nach Person">
         <option value="all">Alle Einträge</option>
       </select>
-      <span id="syncStatus" class="sync-status">Verbunden</span>
+      <span id="syncStatus" class="sync-status">Verbinde…</span>
     </div>
 
     <form id="addItemForm" class="add-form">
@@ -39,8 +38,12 @@
         autocomplete="off"
         required
       />
-      <button type="submit" class="add-btn">＋</button>
+      <button type="submit" id="addItemBtn" class="add-btn">＋</button>
     </form>
+
+    <p id="emptyListHint" class="empty-hint hidden">
+      Lege oben über <strong>+</strong> zuerst eine Liste an (z. B. „Einkaufen“).
+    </p>
 
     <main class="content">
       <ul id="activeItems" class="item-list"></ul>
@@ -82,6 +85,6 @@
     </div>
   </div>
 
-  <script src="app.js"></script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>

@@ -1,8 +1,23 @@
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
 const SUPABASE_URL = 'https://dzntzkscfvoftwvdnoau.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_Gjrz3XCmveBp6A8t_uj9kQ_37QgYP73';
 const FORTY_EIGHT_HOURS_MS = 48 * 60 * 60 * 1000;
 
-const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+// Wichtig: Bei den neuen sb_publishable_... Keys darf kein ungültiger Bearer-Header
+// über alte Auth-Schemata gesendet werden. Daher explizit nur apikey setzen.
+const db = createClient(SUPABASE_URL, SUPABASE_KEY, {
+  auth: {
+    persistSession: false,
+    autoRefreshToken: false,
+    detectSessionInUrl: false,
+  },
+  global: {
+    headers: {
+      apikey: SUPABASE_KEY,
+    },
+  },
+});
 
 // State
 let currentUser = localStorage.getItem('todo_user_name') || '';
@@ -32,6 +47,9 @@ const syncStatus = document.getElementById('syncStatus');
 
 const addItemForm = document.getElementById('addItemForm');
 const itemInput = document.getElementById('itemInput');
+const addItemBtn = document.getElementById('addItemBtn');
+const emptyListHint = document.getElementById('emptyListHint');
+
 const activeItemsEl = document.getElementById('activeItems');
 const doneSection = document.getElementById('doneSection');
 const doneItemsEl = document.getElementById('doneItems');
@@ -39,7 +57,6 @@ const doneCountEl = document.getElementById('doneCount');
 const toggleDoneBtn = document.getElementById('toggleDoneBtn');
 const doneChevron = document.getElementById('doneChevron');
 
-// Feste Farbe pro Username generieren
 function getUserColor(name = '') {
   const palette = ['#38bdf8', '#a78bfa', '#34d399', '#fbbf24', '#fb7185', '#f472b6'];
   let hash = 0;
@@ -63,6 +80,13 @@ function updateUserUI() {
   userBadge.style.background = getUserColor(currentUser);
 }
 
+function updateInputAvailability() {
+  const hasList = Boolean(activeListId);
+  itemInput.disabled = !hasList;
+  addItemBtn.disabled = !hasList;
+  emptyListHint.classList.toggle('hidden', hasList);
+}
+
 // Abgehakte Einträge älter als 48 Std. löschen
 async function cleanupOldCheckedItems() {
   const cutoff = new Date(Date.now() - FORTY_EIGHT_HOURS_MS).toISOString();
@@ -80,20 +104,32 @@ async function loadLists() {
     .order('created_at', { ascending: true });
 
   if (error) {
+    console.error('loadLists error:', error);
     syncStatus.textContent = 'Offline / Fehler';
+    updateInputAvailability();
     return;
   }
 
   lists = data || [];
   if (!activeListId || !lists.some((l) => l.id === activeListId)) {
     activeListId = lists[0]?.id || null;
-    if (activeListId) localStorage.setItem('todo_active_list', activeListId);
+    if (activeListId) {
+      localStorage.setItem('todo_active_list', activeListId);
+    } else {
+      localStorage.removeItem('todo_active_list');
+    }
   }
+  syncStatus.textContent = 'Live';
   renderLists();
+  updateInputAvailability();
 }
 
 async function loadItems() {
-  if (!activeListId) return;
+  if (!activeListId) {
+    items = [];
+    renderItems();
+    return;
+  }
   const { data, error } = await db
     .from('items')
     .select('*')
@@ -101,6 +137,7 @@ async function loadItems() {
     .order('created_at', { ascending: true });
 
   if (error) {
+    console.error('loadItems error:', error);
     syncStatus.textContent = 'Offline / Fehler';
     return;
   }
@@ -121,6 +158,7 @@ function renderLists() {
       activeListId = list.id;
       localStorage.setItem('todo_active_list', activeListId);
       renderLists();
+      updateInputAvailability();
       loadItems();
     };
     listTabs.appendChild(btn);
@@ -167,7 +205,6 @@ function createItemElement(item) {
   const badges = document.createElement('div');
   badges.className = 'item-badges';
 
-  // Badge: Erstellt von
   const creatorBadge = document.createElement('span');
   creatorBadge.className = 'badge badge-sm';
   creatorBadge.textContent = getInitial(item.created_by);
@@ -175,7 +212,6 @@ function createItemElement(item) {
   creatorBadge.title = `Eingetragen von ${item.created_by}`;
   badges.appendChild(creatorBadge);
 
-  // Wenn erledigt und von jemand anderem abgehakt: zweites Badge anzeigen
   if (item.is_checked && item.checked_by && item.checked_by !== item.created_by) {
     const checkerBadge = document.createElement('span');
     checkerBadge.className = 'badge badge-sm';
@@ -231,11 +267,12 @@ addItemForm.addEventListener('submit', async (e) => {
   if (!title || !activeListId || !currentUser) return;
 
   itemInput.value = '';
-  await db.from('items').insert({
+  const { error } = await db.from('items').insert({
     list_id: activeListId,
     title,
     created_by: currentUser,
   });
+  if (error) console.error('insert item error:', error);
 });
 
 userBtn.addEventListener('click', () => {
@@ -269,10 +306,16 @@ newListForm.addEventListener('submit', async (e) => {
   if (!name) return;
   listModal.classList.add('hidden');
 
-  const { data } = await db.from('lists').insert({ name }).select().single();
+  const { data, error } = await db.from('lists').insert({ name }).select().single();
+  if (error) {
+    console.error('insert list error:', error);
+    return;
+  }
   if (data) {
     activeListId = data.id;
     localStorage.setItem('todo_active_list', activeListId);
+    await loadLists();
+    await loadItems();
   }
 });
 
@@ -304,6 +347,7 @@ if ('serviceWorker' in navigator) {
 // Start
 (async function init() {
   updateUserUI();
+  updateInputAvailability();
   await cleanupOldCheckedItems();
   await loadLists();
   await loadItems();
