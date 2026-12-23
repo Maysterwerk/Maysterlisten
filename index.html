@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Listen</title>
   <meta name="theme-color" content="#0f172a" />
-  <link rel="manifest" href="manifest.json?v=4" />
-  <link rel="stylesheet" href="style.css?v=4" />
+  <link rel="manifest" href="manifest.json?v=5" />
+  <link rel="stylesheet" href="style.css?v=5" />
 </head>
 <body>
   <div class="app">
     <header class="header">
       <h1>Listen</h1>
-      <button id="userBtn" class="user-pill" title="Namen ändern">
+      <button id="userBtn" class="user-pill" title="Namen / API-Key ändern">
         <span id="userBadge" class="badge">?</span>
         <span id="userNameLabel">Name</span>
       </button>
@@ -29,6 +29,8 @@
       </select>
       <span id="syncStatus" class="sync-status">Verbinde…</span>
     </div>
+
+    <div id="errorBox" class="error-box hidden"></div>
 
     <form id="addItemForm" class="add-form">
       <input
@@ -61,11 +63,19 @@
 
   <div id="userModal" class="modal hidden">
     <div class="modal-card">
-      <h2>Wie heißt du?</h2>
-      <p>Damit man sieht, wer etwas eingetragen oder abgehakt hat.</p>
+      <h2>Einstellungen</h2>
+      <p>Name für dein Badge – und optional ein anderer Supabase API-Key (z. B. der Legacy <code>anon</code> Key) zum Testen.</p>
       <form id="userForm">
+        <label class="field-label" for="userNameInput">Dein Name</label>
         <input type="text" id="userNameInput" placeholder="z. B. Thorsten" maxlength="20" required />
-        <button type="submit" class="primary-btn">Speichern</button>
+
+        <label class="field-label" for="apiKeyInput">API-Key Override (optional)</label>
+        <input type="text" id="apiKeyInput" placeholder="Leer lassen für Standard-Key" autocomplete="off" />
+
+        <div class="modal-actions">
+          <button type="button" id="cancelUserBtn" class="secondary-btn">Schließen</button>
+          <button type="submit" class="primary-btn">Speichern</button>
+        </div>
       </form>
     </div>
   </div>
@@ -83,6 +93,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=4"></script>
+  <script type="module" src="app.js?v=5"></script>
 </body>
 </html>

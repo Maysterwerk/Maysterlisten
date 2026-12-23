@@ -1,16 +1,26 @@
 const SUPABASE_URL = 'https://dzntzkscfvoftwvdnoau.supabase.co';
-const SUPABASE_KEY = 'sb_publishable_Gjrz3XCmveBp6A8t_uj9kQ_37QgYP73';
+const DEFAULT_SUPABASE_KEY = 'sb_publishable_Gjrz3XCmveBp6A8t_uj9kQ_37QgYP73';
 const REST_URL = `${SUPABASE_URL}/rest/v1`;
 const FORTY_EIGHT_HOURS_MS = 48 * 60 * 60 * 1000;
 
+function getActiveKey() {
+  return (localStorage.getItem('todo_api_key_override') || '').trim() || DEFAULT_SUPABASE_KEY;
+}
+
 async function restRequest(path, { method = 'GET', body, prefer } = {}) {
+  const key = getActiveKey();
   const headers = {
-    apikey: SUPABASE_KEY,
+    apikey: key,
     'Content-Type': 'application/json',
   };
+  // Bei klassischen JWT-Keys (eyJ...) zusätzlich Authorization Bearer setzen
+  if (key.startsWith('eyJ')) {
+    headers.Authorization = `Bearer ${key}`;
+  }
   if (prefer) headers.Prefer = prefer;
 
-  const res = await fetch(`${REST_URL}${path}`, {
+  const sep = path.includes('?') ? '&' : '?';
+  const res = await fetch(`${REST_URL}${path}${sep}apikey=${encodeURIComponent(key)}`, {
     method,
     headers,
     body: body ? JSON.stringify(body) : undefined,
@@ -18,7 +28,7 @@ async function restRequest(path, { method = 'GET', body, prefer } = {}) {
 
   if (!res.ok) {
     const text = await res.text().catch(() => '');
-    throw new Error(`HTTP ${res.status}: ${text}`);
+    throw new Error(`HTTP ${res.status}: ${text || res.statusText}`);
   }
   if (res.status === 204) return null;
   const text = await res.text();
@@ -38,6 +48,8 @@ const userNameLabel = document.getElementById('userNameLabel');
 const userModal = document.getElementById('userModal');
 const userForm = document.getElementById('userForm');
 const userNameInput = document.getElementById('userNameInput');
+const apiKeyInput = document.getElementById('apiKeyInput');
+const cancelUserBtn = document.getElementById('cancelUserBtn');
 
 const listTabs = document.getElementById('listTabs');
 const addListBtn = document.getElementById('addListBtn');
@@ -48,6 +60,7 @@ const cancelListBtn = document.getElementById('cancelListBtn');
 
 const filterSelect = document.getElementById('filterSelect');
 const syncStatus = document.getElementById('syncStatus');
+const errorBox = document.getElementById('errorBox');
 
 const addItemForm = document.getElementById('addItemForm');
 const itemInput = document.getElementById('itemInput');
@@ -60,6 +73,16 @@ const doneItemsEl = document.getElementById('doneItems');
 const doneCountEl = document.getElementById('doneCount');
 const toggleDoneBtn = document.getElementById('toggleDoneBtn');
 const doneChevron = document.getElementById('doneChevron');
+
+function showError(msg) {
+  errorBox.textContent = msg;
+  errorBox.classList.remove('hidden');
+}
+
+function clearError() {
+  errorBox.textContent = '';
+  errorBox.classList.add('hidden');
+}
 
 function getUserColor(name = '') {
   const palette = ['#38bdf8', '#a78bfa', '#34d399', '#fbbf24', '#fb7185', '#f472b6'];
@@ -76,6 +99,8 @@ function getInitial(name = '?') {
 
 function updateUserUI() {
   if (!currentUser) {
+    userNameInput.value = '';
+    apiKeyInput.value = localStorage.getItem('todo_api_key_override') || '';
     userModal.classList.remove('hidden');
     return;
   }
@@ -230,15 +255,19 @@ function renderItems() {
 
 async function toggleItem(item) {
   const nowChecked = !item.is_checked;
-  await restRequest(`/items?id=eq.${encodeURIComponent(item.id)}`, {
-    method: 'PATCH',
-    body: {
-      is_checked: nowChecked,
-      checked_by: nowChecked ? currentUser : null,
-      checked_at: nowChecked ? new Date().toISOString() : null,
-    },
-  });
-  await loadItems();
+  try {
+    await restRequest(`/items?id=eq.${encodeURIComponent(item.id)}`, {
+      method: 'PATCH',
+      body: {
+        is_checked: nowChecked,
+        checked_by: nowChecked ? currentUser : null,
+        checked_at: nowChecked ? new Date().toISOString() : null,
+      },
+    });
+    await loadItems();
+  } catch (err) {
+    showError(err.message);
+  }
 }
 
 addItemForm.addEventListener('submit', async (e) => {
@@ -247,32 +276,50 @@ addItemForm.addEventListener('submit', async (e) => {
   if (!title || !activeListId || !currentUser) return;
   itemInput.value = '';
 
-  await restRequest('/items', {
-    method: 'POST',
-    prefer: 'return=minimal',
-    body: {
-      list_id: activeListId,
-      title,
-      created_by: currentUser,
-    },
-  });
-  await loadItems();
+  try {
+    await restRequest('/items', {
+      method: 'POST',
+      prefer: 'return=minimal',
+      body: {
+        list_id: activeListId,
+        title,
+        created_by: currentUser,
+      },
+    });
+    await loadItems();
+  } catch (err) {
+    showError(err.message);
+  }
 });
 
 userBtn.addEventListener('click', () => {
   userNameInput.value = currentUser;
+  apiKeyInput.value = localStorage.getItem('todo_api_key_override') || '';
   userModal.classList.remove('hidden');
 });
 
-userForm.addEventListener('submit', (e) => {
+cancelUserBtn.addEventListener('click', () => {
+  if (currentUser) userModal.classList.add('hidden');
+});
+
+userForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   const name = userNameInput.value.trim();
   if (!name) return;
   currentUser = name;
   localStorage.setItem('todo_user_name', name);
+
+  const override = apiKeyInput.value.trim();
+  if (override) {
+    localStorage.setItem('todo_api_key_override', override);
+  } else {
+    localStorage.removeItem('todo_api_key_override');
+  }
+
   userModal.classList.add('hidden');
   updateUserUI();
   updateFilterOptions();
+  await syncAll();
 });
 
 addListBtn.addEventListener('click', () => {
@@ -290,18 +337,22 @@ newListForm.addEventListener('submit', async (e) => {
   if (!name) return;
   listModal.classList.add('hidden');
 
-  const created = await restRequest('/lists', {
-    method: 'POST',
-    prefer: 'return=representation',
-    body: { name },
-  });
-  const row = Array.isArray(created) ? created[0] : created;
-  if (row?.id) {
-    activeListId = row.id;
-    localStorage.setItem('todo_active_list', activeListId);
+  try {
+    const created = await restRequest('/lists', {
+      method: 'POST',
+      prefer: 'return=representation',
+      body: { name },
+    });
+    const row = Array.isArray(created) ? created[0] : created;
+    if (row?.id) {
+      activeListId = row.id;
+      localStorage.setItem('todo_active_list', activeListId);
+    }
+    await loadLists();
+    await loadItems();
+  } catch (err) {
+    showError(err.message);
   }
-  await loadLists();
-  await loadItems();
 });
 
 filterSelect.addEventListener('change', (e) => {
@@ -315,17 +366,19 @@ toggleDoneBtn.addEventListener('click', () => {
 });
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js?v=4');
+  navigator.serviceWorker.register('sw.js?v=5');
 }
 
 async function syncAll() {
   try {
     await loadLists();
     await loadItems();
+    clearError();
     syncStatus.textContent = 'Sync aktiv';
   } catch (err) {
     console.error(err);
     syncStatus.textContent = 'Auth / Fehler';
+    showError(err.message || String(err));
   }
 }
 

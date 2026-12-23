@@ -1,5 +1,5 @@
-const CACHE_NAME = 'listen-pwa-v4';
-const ASSETS = ['./', './index.html?v=4', './style.css?v=4', './app.js?v=4', './manifest.json?v=4'];
+const CACHE_NAME = 'listen-pwa-v5';
+const ASSETS = ['./', './index.html?v=5', './style.css?v=5', './app.js?v=5', './manifest.json?v=5'];
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();

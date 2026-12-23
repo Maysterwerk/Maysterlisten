@@ -7,6 +7,9 @@
   --muted: #94a3b8;
   --accent: #38bdf8;
   --done: #64748b;
+  --danger-bg: rgba(239, 68, 68, 0.14);
+  --danger-border: rgba(239, 68, 68, 0.45);
+  --danger-text: #fca5a5;
   --radius: 14px;
 }
 
@@ -148,6 +151,19 @@ body {
 .sync-status {
   font-size: 0.75rem;
   color: var(--muted);
+}
+
+.error-box {
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  color: var(--danger-text);
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  word-break: break-word;
+  margin-bottom: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 .add-form {
@@ -297,7 +313,7 @@ body {
 
 .modal-card {
   width: 100%;
-  max-width: 340px;
+  max-width: 360px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 18px;
@@ -310,9 +326,17 @@ body {
 }
 
 .modal-card p {
-  font-size: 0.9rem;
+  font-size: 0.85rem;
   color: var(--muted);
   margin-bottom: 14px;
+  line-height: 1.4;
+}
+
+.field-label {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--muted);
+  margin-bottom: 4px;
 }
 
 .modal-card input {
@@ -321,7 +345,7 @@ body {
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 12px;
-  font-size: 1rem;
+  font-size: 0.95rem;
   color: var(--text);
   margin-bottom: 12px;
   outline: none;
