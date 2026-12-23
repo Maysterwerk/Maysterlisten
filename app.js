@@ -13,7 +13,6 @@ async function restRequest(path, { method = 'GET', body, prefer } = {}) {
     apikey: key,
     'Content-Type': 'application/json',
   };
-  // Bei klassischen JWT-Keys (eyJ...) zusätzlich Authorization Bearer setzen
   if (key.startsWith('eyJ')) {
     headers.Authorization = `Bearer ${key}`;
   }
@@ -52,6 +51,7 @@ const apiKeyInput = document.getElementById('apiKeyInput');
 const cancelUserBtn = document.getElementById('cancelUserBtn');
 
 const listTabs = document.getElementById('listTabs');
+const deleteListBtn = document.getElementById('deleteListBtn');
 const addListBtn = document.getElementById('addListBtn');
 const listModal = document.getElementById('listModal');
 const newListForm = document.getElementById('newListForm');
@@ -63,6 +63,7 @@ const syncStatus = document.getElementById('syncStatus');
 const errorBox = document.getElementById('errorBox');
 
 const addItemForm = document.getElementById('addItemForm');
+const itemQtyInput = document.getElementById('itemQtyInput');
 const itemInput = document.getElementById('itemInput');
 const addItemBtn = document.getElementById('addItemBtn');
 const emptyListHint = document.getElementById('emptyListHint');
@@ -111,9 +112,11 @@ function updateUserUI() {
 
 function updateInputAvailability() {
   const hasList = Boolean(activeListId);
+  itemQtyInput.disabled = !hasList;
   itemInput.disabled = !hasList;
   addItemBtn.disabled = !hasList;
   emptyListHint.classList.toggle('hidden', hasList);
+  deleteListBtn.classList.toggle('hidden', !hasList);
 }
 
 async function cleanupOldCheckedItems() {
@@ -202,9 +205,20 @@ function createItemElement(item) {
   checkbox.className = 'checkbox';
   checkbox.textContent = item.is_checked ? '✓' : '';
 
+  const main = document.createElement('div');
+  main.className = 'item-main';
+
   const title = document.createElement('span');
   title.className = 'item-title';
   title.textContent = item.title;
+  main.appendChild(title);
+
+  if (item.quantity && item.quantity.trim()) {
+    const qty = document.createElement('span');
+    qty.className = 'item-qty';
+    qty.textContent = item.quantity.trim();
+    main.appendChild(qty);
+  }
 
   const badges = document.createElement('div');
   badges.className = 'item-badges';
@@ -225,7 +239,18 @@ function createItemElement(item) {
     badges.appendChild(checkerBadge);
   }
 
-  li.append(checkbox, title, badges);
+  const delBtn = document.createElement('button');
+  delBtn.type = 'button';
+  delBtn.className = 'item-delete-btn';
+  delBtn.textContent = '×';
+  delBtn.title = 'Eintrag löschen';
+  delBtn.setAttribute('aria-label', `${item.title} löschen`);
+  delBtn.onclick = async (e) => {
+    e.stopPropagation();
+    await deleteItem(item);
+  };
+
+  li.append(checkbox, main, badges, delBtn);
   li.onclick = () => toggleItem(item);
   return li;
 }
@@ -270,21 +295,57 @@ async function toggleItem(item) {
   }
 }
 
+async function deleteItem(item) {
+  try {
+    await restRequest(`/items?id=eq.${encodeURIComponent(item.id)}`, {
+      method: 'DELETE',
+    });
+    await loadItems();
+  } catch (err) {
+    showError(err.message);
+  }
+}
+
+deleteListBtn.addEventListener('click', async () => {
+  const currentList = lists.find((l) => l.id === activeListId);
+  if (!currentList) return;
+  const ok = window.confirm(`Liste „${currentList.name}“ inklusive aller Einträge wirklich löschen?`);
+  if (!ok) return;
+
+  try {
+    await restRequest(`/lists?id=eq.${encodeURIComponent(currentList.id)}`, {
+      method: 'DELETE',
+    });
+    activeListId = null;
+    localStorage.removeItem('todo_active_list');
+    await loadLists();
+    await loadItems();
+  } catch (err) {
+    showError(err.message);
+  }
+});
+
 addItemForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   const title = itemInput.value.trim();
+  const quantity = itemQtyInput.value.trim();
   if (!title || !activeListId || !currentUser) return;
+
   itemInput.value = '';
+  itemQtyInput.value = '';
+
+  const payload = {
+    list_id: activeListId,
+    title,
+    created_by: currentUser,
+  };
+  if (quantity) payload.quantity = quantity;
 
   try {
     await restRequest('/items', {
       method: 'POST',
       prefer: 'return=minimal',
-      body: {
-        list_id: activeListId,
-        title,
-        created_by: currentUser,
-      },
+      body: payload,
     });
     await loadItems();
   } catch (err) {
@@ -366,7 +427,7 @@ toggleDoneBtn.addEventListener('click', () => {
 });
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js?v=5');
+  navigator.serviceWorker.register('sw.js?v=6');
 }
 
 async function syncAll() {

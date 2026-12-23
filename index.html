@@ -5,14 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Listen</title>
   <meta name="theme-color" content="#0f172a" />
-  <link rel="manifest" href="manifest.json?v=5" />
-  <link rel="stylesheet" href="style.css?v=5" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg?v=6" />
+  <link rel="apple-touch-icon" href="icon.svg?v=6" />
+  <link rel="manifest" href="manifest.json?v=6" />
+  <link rel="stylesheet" href="style.css?v=6" />
 </head>
 <body>
   <div class="app">
     <header class="header">
       <h1>Listen</h1>
-      <button id="userBtn" class="user-pill" title="Namen / API-Key ändern">
+      <button id="userBtn" class="user-pill" title="Namen / Einstellungen ändern">
         <span id="userBadge" class="badge">?</span>
         <span id="userNameLabel">Name</span>
       </button>
@@ -20,7 +22,8 @@
 
     <div class="list-bar">
       <div id="listTabs" class="list-tabs"></div>
-      <button id="addListBtn" class="icon-btn" title="Neue Liste">+</button>
+      <button id="deleteListBtn" class="icon-btn danger-icon-btn hidden" title="Aktuelle Liste löschen" aria-label="Aktuelle Liste löschen">🗑</button>
+      <button id="addListBtn" class="icon-btn" title="Neue Liste" aria-label="Neue Liste">+</button>
     </div>
 
     <div class="filter-bar">
@@ -33,6 +36,15 @@
     <div id="errorBox" class="error-box hidden"></div>
 
     <form id="addItemForm" class="add-form">
+      <input
+        type="text"
+        id="itemQtyInput"
+        class="qty-input"
+        placeholder="Anz."
+        maxlength="12"
+        autocomplete="off"
+        aria-label="Anzahl (optional)"
+      />
       <input
         type="text"
         id="itemInput"
@@ -64,7 +76,7 @@
   <div id="userModal" class="modal hidden">
     <div class="modal-card">
       <h2>Einstellungen</h2>
-      <p>Name für dein Badge – und optional ein anderer Supabase API-Key (z. B. der Legacy <code>anon</code> Key) zum Testen.</p>
+      <p>Name für dein Badge – und optional ein anderer Supabase API-Key zum Testen.</p>
       <form id="userForm">
         <label class="field-label" for="userNameInput">Dein Name</label>
         <input type="text" id="userNameInput" placeholder="z. B. Thorsten" maxlength="20" required />
@@ -93,6 +105,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=5"></script>
+  <script type="module" src="app.js?v=6"></script>
 </body>
 </html>
