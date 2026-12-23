@@ -1,29 +1,30 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-
 const SUPABASE_URL = 'https://dzntzkscfvoftwvdnoau.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_Gjrz3XCmveBp6A8t_uj9kQ_37QgYP73';
+const REST_URL = `${SUPABASE_URL}/rest/v1`;
 const FORTY_EIGHT_HOURS_MS = 48 * 60 * 60 * 1000;
 
-// Custom fetch stellt sicher, dass der apikey-Header bei JEDEM Request
-// (auch bei DELETE/GET/POST) garantiert gesetzt ist und kein alter Header stört.
-const customFetch = (input, init = {}) => {
-  const headers = new Headers(init.headers || {});
-  headers.set('apikey', SUPABASE_KEY);
-  return fetch(input, { ...init, headers });
-};
+async function restRequest(path, { method = 'GET', body, prefer } = {}) {
+  const headers = {
+    apikey: SUPABASE_KEY,
+    'Content-Type': 'application/json',
+  };
+  if (prefer) headers.Prefer = prefer;
 
-const db = createClient(SUPABASE_URL, SUPABASE_KEY, {
-  auth: {
-    persistSession: false,
-    autoRefreshToken: false,
-    detectSessionInUrl: false,
-  },
-  global: {
-    fetch: customFetch,
-  },
-});
+  const res = await fetch(`${REST_URL}${path}`, {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined,
+  });
 
-// State
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new Error(`HTTP ${res.status}: ${text}`);
+  }
+  if (res.status === 204) return null;
+  const text = await res.text();
+  return text ? JSON.parse(text) : null;
+}
+
 let currentUser = localStorage.getItem('todo_user_name') || '';
 let lists = [];
 let activeListId = localStorage.getItem('todo_active_list') || null;
@@ -31,7 +32,6 @@ let items = [];
 let activeFilter = 'all';
 let showDone = true;
 
-// DOM Elements
 const userBtn = document.getElementById('userBtn');
 const userBadge = document.getElementById('userBadge');
 const userNameLabel = document.getElementById('userNameLabel');
@@ -91,29 +91,15 @@ function updateInputAvailability() {
   emptyListHint.classList.toggle('hidden', hasList);
 }
 
-// Abgehakte Einträge älter als 48 Std. löschen
 async function cleanupOldCheckedItems() {
-  const cutoff = new Date(Date.now() - FORTY_EIGHT_HOURS_MS).toISOString();
-  await db
-    .from('items')
-    .delete()
-    .eq('is_checked', true)
-    .lt('checked_at', cutoff);
+  const cutoff = encodeURIComponent(new Date(Date.now() - FORTY_EIGHT_HOURS_MS).toISOString());
+  await restRequest(`/items?is_checked=eq.true&checked_at=lt.${cutoff}`, {
+    method: 'DELETE',
+  });
 }
 
 async function loadLists() {
-  const { data, error } = await db
-    .from('lists')
-    .select('*')
-    .order('created_at', { ascending: true });
-
-  if (error) {
-    console.error('loadLists error:', error);
-    syncStatus.textContent = 'Offline / Fehler';
-    updateInputAvailability();
-    return;
-  }
-
+  const data = await restRequest('/lists?select=*&order=created_at.asc');
   lists = data || [];
   if (!activeListId || !lists.some((l) => l.id === activeListId)) {
     activeListId = lists[0]?.id || null;
@@ -123,7 +109,6 @@ async function loadLists() {
       localStorage.removeItem('todo_active_list');
     }
   }
-  syncStatus.textContent = 'Live';
   renderLists();
   updateInputAvailability();
 }
@@ -134,20 +119,10 @@ async function loadItems() {
     renderItems();
     return;
   }
-  const { data, error } = await db
-    .from('items')
-    .select('*')
-    .eq('list_id', activeListId)
-    .order('created_at', { ascending: true });
-
-  if (error) {
-    console.error('loadItems error:', error);
-    syncStatus.textContent = 'Offline / Fehler';
-    return;
-  }
-
+  const data = await restRequest(
+    `/items?select=*&list_id=eq.${encodeURIComponent(activeListId)}&order=created_at.asc`
+  );
   items = data || [];
-  syncStatus.textContent = 'Live';
   updateFilterOptions();
   renderItems();
 }
@@ -158,12 +133,12 @@ function renderLists() {
     const btn = document.createElement('button');
     btn.className = `list-tab ${list.id === activeListId ? 'active' : ''}`;
     btn.textContent = list.name;
-    btn.onclick = () => {
+    btn.onclick = async () => {
       activeListId = list.id;
       localStorage.setItem('todo_active_list', activeListId);
       renderLists();
       updateInputAvailability();
-      loadItems();
+      await loadItems();
     };
     listTabs.appendChild(btn);
   });
@@ -255,28 +230,33 @@ function renderItems() {
 
 async function toggleItem(item) {
   const nowChecked = !item.is_checked;
-  const payload = {
-    is_checked: nowChecked,
-    checked_by: nowChecked ? currentUser : null,
-    checked_at: nowChecked ? new Date().toISOString() : null,
-  };
-
-  await db.from('items').update(payload).eq('id', item.id);
+  await restRequest(`/items?id=eq.${encodeURIComponent(item.id)}`, {
+    method: 'PATCH',
+    body: {
+      is_checked: nowChecked,
+      checked_by: nowChecked ? currentUser : null,
+      checked_at: nowChecked ? new Date().toISOString() : null,
+    },
+  });
+  await loadItems();
 }
 
-// Event Listeners
 addItemForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   const title = itemInput.value.trim();
   if (!title || !activeListId || !currentUser) return;
-
   itemInput.value = '';
-  const { error } = await db.from('items').insert({
-    list_id: activeListId,
-    title,
-    created_by: currentUser,
+
+  await restRequest('/items', {
+    method: 'POST',
+    prefer: 'return=minimal',
+    body: {
+      list_id: activeListId,
+      title,
+      created_by: currentUser,
+    },
   });
-  if (error) console.error('insert item error:', error);
+  await loadItems();
 });
 
 userBtn.addEventListener('click', () => {
@@ -310,17 +290,18 @@ newListForm.addEventListener('submit', async (e) => {
   if (!name) return;
   listModal.classList.add('hidden');
 
-  const { data, error } = await db.from('lists').insert({ name }).select().single();
-  if (error) {
-    console.error('insert list error:', error);
-    return;
-  }
-  if (data) {
-    activeListId = data.id;
+  const created = await restRequest('/lists', {
+    method: 'POST',
+    prefer: 'return=representation',
+    body: { name },
+  });
+  const row = Array.isArray(created) ? created[0] : created;
+  if (row?.id) {
+    activeListId = row.id;
     localStorage.setItem('todo_active_list', activeListId);
-    await loadLists();
-    await loadItems();
   }
+  await loadLists();
+  await loadItems();
 });
 
 filterSelect.addEventListener('change', (e) => {
@@ -333,26 +314,29 @@ toggleDoneBtn.addEventListener('click', () => {
   renderItems();
 });
 
-// Realtime Subscriptions
-db.channel('todo-changes')
-  .on('postgres_changes', { event: '*', schema: 'public', table: 'lists' }, () => {
-    loadLists();
-  })
-  .on('postgres_changes', { event: '*', schema: 'public', table: 'items' }, () => {
-    loadItems();
-  })
-  .subscribe();
-
-// Service Worker registrieren
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js');
+  navigator.serviceWorker.register('sw.js?v=4');
 }
 
-// Start
+async function syncAll() {
+  try {
+    await loadLists();
+    await loadItems();
+    syncStatus.textContent = 'Sync aktiv';
+  } catch (err) {
+    console.error(err);
+    syncStatus.textContent = 'Auth / Fehler';
+  }
+}
+
 (async function init() {
   updateUserUI();
   updateInputAvailability();
-  await cleanupOldCheckedItems();
-  await loadLists();
-  await loadItems();
+  try {
+    await cleanupOldCheckedItems();
+  } catch (e) {
+    console.warn('cleanup skipped:', e);
+  }
+  await syncAll();
+  setInterval(syncAll, 15000);
 })();

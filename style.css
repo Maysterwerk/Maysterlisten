@@ -6,7 +6,6 @@
   --text: #f1f5f9;
   --muted: #94a3b8;
   --accent: #38bdf8;
-  --accent-dark: #0284c7;
   --done: #64748b;
   --radius: 14px;
 }
@@ -214,13 +213,8 @@ body {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 12px 12px;
+  padding: 12px;
   cursor: pointer;
-  transition: background 0.15s ease, opacity 0.15s ease;
-}
-
-.item:active {
-  background: var(--surface-hover);
 }
 
 .checkbox {

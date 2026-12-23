@@ -1,5 +1,5 @@
-const CACHE_NAME = 'listen-pwa-v3';
-const ASSETS = ['./', './index.html', './style.css', './app.js', './manifest.json'];
+const CACHE_NAME = 'listen-pwa-v4';
+const ASSETS = ['./', './index.html?v=4', './style.css?v=4', './app.js?v=4', './manifest.json?v=4'];
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();
@@ -16,8 +16,19 @@ self.addEventListener('activate', (e) => {
 });
 
 self.addEventListener('fetch', (e) => {
-  if (e.request.url.includes('supabase.co') || e.request.url.includes('esm.sh')) return;
-  e.respondWith(
-    caches.match(e.request).then((res) => res || fetch(e.request))
-  );
+  const url = e.request.url;
+  if (url.includes('supabase.co')) return;
+  if (e.request.mode === 'navigate' || url.includes('app.js') || url.includes('style.css')) {
+    e.respondWith(
+      fetch(e.request)
+        .then((res) => {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(e.request, copy));
+          return res;
+        })
+        .catch(() => caches.match(e.request))
+    );
+    return;
+  }
+  e.respondWith(caches.match(e.request).then((res) => res || fetch(e.request)));
 });
