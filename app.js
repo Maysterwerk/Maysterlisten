@@ -1,7 +1,6 @@
 const SUPABASE_URL = 'https://dzntzkscfvoftwvdnoau.supabase.co';
 const DEFAULT_SUPABASE_KEY = 'sb_publishable_Gjrz3XCmveBp6A8t_uj9kQ_37QgYP73';
 const REST_URL = `${SUPABASE_URL}/rest/v1`;
-const FORTY_EIGHT_HOURS_MS = 48 * 60 * 60 * 1000;
 
 function getActiveKey() {
   return (localStorage.getItem('todo_api_key_override') || '').trim() || DEFAULT_SUPABASE_KEY;
@@ -51,12 +50,21 @@ const apiKeyInput = document.getElementById('apiKeyInput');
 const cancelUserBtn = document.getElementById('cancelUserBtn');
 
 const listTabs = document.getElementById('listTabs');
+const editListBtn = document.getElementById('editListBtn');
 const deleteListBtn = document.getElementById('deleteListBtn');
 const addListBtn = document.getElementById('addListBtn');
+
 const listModal = document.getElementById('listModal');
 const newListForm = document.getElementById('newListForm');
 const newListInput = document.getElementById('newListInput');
+const newListAutoDelete = document.getElementById('newListAutoDelete');
 const cancelListBtn = document.getElementById('cancelListBtn');
+
+const editListModal = document.getElementById('editListModal');
+const editListForm = document.getElementById('editListForm');
+const editListNameInput = document.getElementById('editListNameInput');
+const editListAutoDelete = document.getElementById('editListAutoDelete');
+const cancelEditListBtn = document.getElementById('cancelEditListBtn');
 
 const filterSelect = document.getElementById('filterSelect');
 const syncStatus = document.getElementById('syncStatus');
@@ -72,6 +80,7 @@ const activeItemsEl = document.getElementById('activeItems');
 const doneSection = document.getElementById('doneSection');
 const doneItemsEl = document.getElementById('doneItems');
 const doneCountEl = document.getElementById('doneCount');
+const doneLabelEl = document.getElementById('doneLabel');
 const toggleDoneBtn = document.getElementById('toggleDoneBtn');
 const doneChevron = document.getElementById('doneChevron');
 
@@ -83,6 +92,22 @@ function showError(msg) {
 function clearError() {
   errorBox.textContent = '';
   errorBox.classList.add('hidden');
+}
+
+function getCurrentList() {
+  return lists.find((l) => l.id === activeListId) || null;
+}
+
+function getDoneLabel(list) {
+  const hrs = list ? list.auto_delete_hours : 48;
+  if (!hrs || hrs <= 0) return 'Erledigt';
+  if (hrs === 168) return 'Erledigt (letzte 7 Tage)';
+  return `Erledigt (letzte ${hrs} Std.)`;
+}
+
+function parseAutoDeleteValue(val) {
+  const n = Number(val);
+  return !n || n <= 0 ? null : n;
 }
 
 function getUserColor(name = '') {
@@ -116,14 +141,23 @@ function updateInputAvailability() {
   itemInput.disabled = !hasList;
   addItemBtn.disabled = !hasList;
   emptyListHint.classList.toggle('hidden', hasList);
+  editListBtn.classList.toggle('hidden', !hasList);
   deleteListBtn.classList.toggle('hidden', !hasList);
 }
 
+// Prüft jede Liste individuell anhand von auto_delete_hours
 async function cleanupOldCheckedItems() {
-  const cutoff = encodeURIComponent(new Date(Date.now() - FORTY_EIGHT_HOURS_MS).toISOString());
-  await restRequest(`/items?is_checked=eq.true&checked_at=lt.${cutoff}`, {
-    method: 'DELETE',
-  });
+  for (const list of lists) {
+    const hrs = list.auto_delete_hours;
+    if (!hrs || hrs <= 0) continue; // null oder 0 = nie automatisch löschen
+    const cutoff = encodeURIComponent(
+      new Date(Date.now() - hrs * 60 * 60 * 1000).toISOString()
+    );
+    await restRequest(
+      `/items?list_id=eq.${encodeURIComponent(list.id)}&is_checked=eq.true&checked_at=lt.${cutoff}`,
+      { method: 'DELETE' }
+    );
+  }
 }
 
 async function loadLists() {
@@ -269,6 +303,7 @@ function renderItems() {
   activeItemsEl.innerHTML = '';
   active.forEach((item) => activeItemsEl.appendChild(createItemElement(item)));
 
+  doneLabelEl.textContent = getDoneLabel(getCurrentList());
   doneCountEl.textContent = done.length;
   doneSection.classList.toggle('hidden', done.length === 0);
   doneItemsEl.classList.toggle('hidden', !showDone);
@@ -306,8 +341,42 @@ async function deleteItem(item) {
   }
 }
 
+editListBtn.addEventListener('click', () => {
+  const currentList = getCurrentList();
+  if (!currentList) return;
+  editListNameInput.value = currentList.name;
+  editListAutoDelete.value = currentList.auto_delete_hours ? String(currentList.auto_delete_hours) : '0';
+  editListModal.classList.remove('hidden');
+});
+
+cancelEditListBtn.addEventListener('click', () => {
+  editListModal.classList.add('hidden');
+});
+
+editListForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const currentList = getCurrentList();
+  const name = editListNameInput.value.trim();
+  if (!currentList || !name) return;
+
+  const auto_delete_hours = parseAutoDeleteValue(editListAutoDelete.value);
+  editListModal.classList.add('hidden');
+
+  try {
+    await restRequest(`/lists?id=eq.${encodeURIComponent(currentList.id)}`, {
+      method: 'PATCH',
+      body: { name, auto_delete_hours },
+    });
+    await loadLists();
+    await cleanupOldCheckedItems();
+    await loadItems();
+  } catch (err) {
+    showError(err.message);
+  }
+});
+
 deleteListBtn.addEventListener('click', async () => {
-  const currentList = lists.find((l) => l.id === activeListId);
+  const currentList = getCurrentList();
   if (!currentList) return;
   const ok = window.confirm(`Liste „${currentList.name}“ inklusive aller Einträge wirklich löschen?`);
   if (!ok) return;
@@ -385,6 +454,7 @@ userForm.addEventListener('submit', async (e) => {
 
 addListBtn.addEventListener('click', () => {
   newListInput.value = '';
+  newListAutoDelete.value = '48';
   listModal.classList.remove('hidden');
 });
 
@@ -396,13 +466,15 @@ newListForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   const name = newListInput.value.trim();
   if (!name) return;
+
+  const auto_delete_hours = parseAutoDeleteValue(newListAutoDelete.value);
   listModal.classList.add('hidden');
 
   try {
     const created = await restRequest('/lists', {
       method: 'POST',
       prefer: 'return=representation',
-      body: { name },
+      body: { name, auto_delete_hours },
     });
     const row = Array.isArray(created) ? created[0] : created;
     if (row?.id) {
@@ -427,7 +499,7 @@ toggleDoneBtn.addEventListener('click', () => {
 });
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js?v=6');
+  navigator.serviceWorker.register('sw.js?v=7');
 }
 
 async function syncAll() {
@@ -446,11 +518,12 @@ async function syncAll() {
 (async function init() {
   updateUserUI();
   updateInputAvailability();
+  await syncAll();
   try {
     await cleanupOldCheckedItems();
+    await loadItems();
   } catch (e) {
     console.warn('cleanup skipped:', e);
   }
-  await syncAll();
   setInterval(syncAll, 15000);
 })();

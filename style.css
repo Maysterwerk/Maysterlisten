@@ -126,7 +126,7 @@ body {
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
-  font-size: 1.2rem;
+  font-size: 1.15rem;
   line-height: 1;
   cursor: pointer;
   flex-shrink: 0;
@@ -402,7 +402,8 @@ body {
   margin-bottom: 4px;
 }
 
-.modal-card input {
+.modal-card input,
+.modal-select {
   width: 100%;
   background: var(--bg);
   border: 1px solid var(--border);
